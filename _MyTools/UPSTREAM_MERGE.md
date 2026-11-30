@@ -1,8 +1,23 @@
 # RGB MoCap 上游合并说明
 
-本地扩展基于 `174fe46`。`export/` 保存 Biped 手腕和手指校准、BVH 转 Max 的 Python 实现及 MAXScript。`correction/` 保存 AutoGenerate 使用的根位移平滑。`tests/` 保存导出回归测试。
+本地扩展基于 `1842809`（2026-11-29，Add editable Body Contact tracks and viewport labels）。上一轮基线是 `174fe46`。`export/` 保存 Biped 手腕和手指校准、BVH 转 Max 的 Python 实现及 MAXScript。`correction/` 保存 AutoGenerate 使用的根位移平滑。`tests/` 保存导出回归测试。
 
 上游在 `174fe46` 把 PEAR 实时跟踪整体迁到 [RGB MoCap Live](https://github.com/toyxyz/rgbmocap_live)。本地跟随该决定：`mocap/pear/`、PEAR 模型行、`pear_ui`/`pear_runtime` 与 `tools/setup_pear.py` 不再存在，遗留安装由 `mocap/legacy_pear_removal.py` 清理；相机对齐 overlay 现在只供 MAMMA gravity 使用。
+
+## 本轮合并（`174fe46`..`1842809`）
+
+上游新增 Body Contact、手动相机调整、ViDiHand2 第一人称、PromptHMR FastCam/GeoCalib、Unreal 烘焙等，并重写了 BVH 导出的参考几何与自动地面逻辑。合并时的处理：
+
+| 位置 | 合并方式 |
+| --- | --- |
+| `mocap/export_copy.py` | 采用上游骨架：读取 `{kind}_mixamo.json` 与资产 `fbx_rest` 得到鞋底间隙、`{kind}_correction.json` 得到自动地面，按 source/metadata/asset/receipt 的校验戳发布，并拒绝第一人称导出。在此之上接回本地 `max_scene`：`.max` 目标、`save_max` 阶段和 `_MyTools.export.max_export` 转换。 |
+| `mocap/correction.py`、`mocap/correction_settings.py` | 保留上游 `body`（Body Contact 支撑）参数与 `body_contact` 选项。本地 `smooth_root_xz` 继续是仅关键字参数，在 `body.ground` 之后只平滑水平偏移，不改变膝、胫或臀部的支撑高度。 |
+| `mocap/worker.py` | ExMR 的 `prepare` 在修正选项里同时写入 `body_contact` 与 `RGB_MOCAP_SMOOTH_ROOT_XZ` 触发的 `smooth_root_xz`。 |
+| `tests/test_cli_workflows.py` | 上游的地面导出测试构造扁平 52 骨层级；Biped 导出按名称校验手部链，故该测试改用完整 SMPL-H 层级和真实手部几何。 |
+| `installer/source-resources.json` | 登记上游新增的 `docs/samples/prompthmr-fastcam.mp4`，`tools/check_source.py` 才能通过。 |
+| `AGENTS.md`、`docs/AGENT_GUIDE.md`、`docs/USER_GUIDE.md` | 采用上游的安装路线、ViDiHand2 和 Body Contact 说明，保留本地 `.max` 导出、`_MyTools` 与 Windows Git/CMD 发行说明。 |
+
+遇到冲突时，先采用上游的任务调度、相机选项和导出发布逻辑，再接回表中选项和调用。检查桌面菜单、worker 路由、安装包文件和自动化兼容入口。
 
 ## 原仓库修改点
 
@@ -15,8 +30,6 @@
 | `tools/bvh_to_max.py`、`pyproject.toml`、`tools/build_release.py` | 兼容 AutoGenerate 现有命令路径，发布包携带 `_MyTools` 和 MAXScript。 |
 | `.gitignore`、`tools/check_source.py`、`SOURCE_MANIFEST.json`、`THIRD_PARTY_NOTICES.md`、`docs/USER_GUIDE.md` | 忽略本地导出，审查发布源文件，更新清单、授权和导出说明。`check_source.py` 在跳过 `runtime_camera_alignment` 的同时保留 `runtime_pear`，并把 `.max`/`.bip` 视为生成物。 |
 
-遇到冲突时，先采用上游的任务调度、相机选项和导出发布逻辑，再接回表中选项和调用。检查桌面菜单、worker 路由、安装包文件和自动化兼容入口。
-
 ## BVH 转 Max
 
 从源码目录运行。默认输入为米制 Y-up 的 Humanoid52 BVH。对已校准的 FlowHMR 或 RGB MoCap Biped BVH 使用 `--profile biped`。需要本机已激活的 3ds Max。自定义安装位置可通过 `RGB_MOCAP_3DSMAX_BATCH` 指定。
@@ -25,3 +38,13 @@
 .\runtime\python.exe -I -X utf8 -B tools\bvh_to_max.py input.bvh output.max
 .\runtime\python.exe -X utf8 -B -m unittest discover -s _MyTools/tests
 ```
+
+## 验证
+
+```powershell
+.\runtime\python.exe -X utf8 -B -m unittest discover -s _MyTools/tests
+.\runtime\python.exe -X utf8 -B -c "from pathlib import Path; from mocap.runtime_registry import activate; activate(Path.cwd(), 'gui'); import unittest; unittest.main(module=None, argv=['unittest', 'discover', '-s', 'tests'])"
+.\runtime\python.exe -X utf8 -B tools\check_source.py
+```
+
+未安装 VGGT-Omega（`models/flowhmr/vggt_omega_1b_512.pt`）时，`tests/test_flow_intrinsics.py` 的相机选项测试会失败；这是模型环境缺失，不是合并回归。

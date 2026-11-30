@@ -51,6 +51,11 @@ from .project_workspace_ui import ModelWorkspace
 STAGES.update(mamma_prepare='Prepare Multi-view Videos',mamma_masks='MAMMA Person Masks',mamma_landmarks='MAMMA Surface Landmarks',mamma_camera='MAMMA Cameras',mamma_fit='MAMMA 3D Fit',mamma_publish='MAMMA Motion Correction and Preview')
 STAGES.update(prompthmr_prepare='Prepare PromptHMR Video',prompthmr_track='PromptHMR People and Masks',prompthmr_pose='PromptHMR Camera, Keypoints and Motion',prompthmr_world='PromptHMR Shared World and Post-optimization',prompthmr_publish='PromptHMR Motion Correction and Preview')
 from .gemx_ui import GemXWorkspace
+from .first_person.workspace import FirstPersonWorkspace
+STAGES.update(flow_vidihand_camera='Estimate First-Person Camera',vidihand_track='Track Both Hands / ViDiHand2',
+              vidihand_refit='Apply First-Person Camera Tilt',
+              vidihand_publish='Prepare First-Person Hand and Head Bones',
+              vidihand_arms='Estimate First-Person Arms')
 STAGES['gemx_reconstruct']='Reconstruct Native SOMA / GEM-X'
 STAGES['gemx_correct']='Motion Correction / GEM-X'
 STAGES['save_project']='Save Project As'
@@ -283,6 +288,13 @@ class ModelsDialog(QDialog):
             note.setWordWrap(True)
             note.setOpenExternalLinks(True)
             self.workflow_panel.addWidget(note)
+        elif key == 'vidihand2':
+            note = QLabel(
+                'Download both ViDiHand2 checkpoints or import them. Import MANO Right from the official MANO archive. '
+                'VGGT-Omega is needed for Automatic / Moving camera mode. '
+                'The separate ViDiHand2 runtime can also use existing checkpoints in its own folder.')
+            note.setWordWrap(True)
+            self.workflow_panel.addWidget(note)
         from .sam31_runtime import SUPPORTED
         if key in SUPPORTED:
             note = QLabel('SAM 3.1 is optional. Run Setup_SAM31.cmd with RGB MoCap closed before using it.')
@@ -399,6 +411,8 @@ class ModelsDialog(QDialog):
         self.removable = set()
         for i, model in enumerate(self.models):
             name = model.name + (" (Optional: HTD / 2D)" if self.tool.key == "gvhmr" and model.key == "pva" else "")
+            if self.tool.key == "vidihand2" and model.key == "flow_vggt":
+                name += " (Automatic / Moving)"
             available = ready(model)
             files = self.inspect_model_files(model)
             if files and all(item is not None for item in files):
@@ -571,7 +585,7 @@ from .mamma_ui import MammaWorkspace
 from .prompthmr_ui import PromptHMRWorkspace
 from .preview_export_ui import PreviewExportWorkspace
 
-class MainWindow(PreviewExportWorkspace,GemXWorkspace,PromptHMRWorkspace,MammaWorkspace,CharacterWorkspace,ModelWorkspace,ProjectSaving,PeopleWorkspace,StreamWorkspace,FaceWorkspace,QMainWindow):
+class MainWindow(FirstPersonWorkspace,PreviewExportWorkspace,GemXWorkspace,PromptHMRWorkspace,MammaWorkspace,CharacterWorkspace,ModelWorkspace,ProjectSaving,PeopleWorkspace,StreamWorkspace,FaceWorkspace,QMainWindow):
     def __init__(self, video: Path | None = None):
         super().__init__()
         self.setWindowTitle("RGB MoCap | Motion Workspace")
@@ -686,13 +700,25 @@ class MainWindow(PreviewExportWorkspace,GemXWorkspace,PromptHMRWorkspace,MammaWo
                 required.update(MODEL_KEYS)
         if tool.key=='flowhmr' and self.flow_sampling.currentData()==-1:required.discard('flow_vggt')
         if tool.key=='mamma' and self.mamma_camera_mode.currentData()=='manual':required.difference_update(('flow_vggt','pear_geocalib'))
-        if tool.key=='prompthmr' and self.prompthmr_camera.currentData()=='moving':required.update(STAGE_REQUIREMENTS['prompthmr_camera_assets'])
+        if tool.key=='prompthmr':
+            from .prompthmr_models import required_keys
+            required = set(required_keys(self.prompthmr_options()))
+        if tool.key=='vidihand2' and self.first_person_camera.currentData()=='automatic':
+            required.update(STAGE_REQUIREMENTS['flow_camera'])
         unavailable = [BY_KEY[key] for key in sorted(required) if not ready(BY_KEY[key])]
         count = len(required) - len(unavailable)
-        text = f"{tool.label} required files ready: {count}/{len(required)}"
+        scope = "managed files" if tool.key == "vidihand2" else "required files"
+        text = f"{tool.label} {scope} ready: {count}/{len(required)}"
         if unavailable:
-            noun = "model" if len(unavailable) == 1 else "models"
-            text += f"\nWarning: {len(unavailable)} required {noun} missing.\nOpen Model Manager to download or import."
+            if tool.key == "vidihand2":
+                if any(model.key == 'flow_vggt' for model in unavailable):
+                    text += "\nAutomatic / Moving requires VGGT-Omega."
+                if any(model.key != 'flow_vggt' for model in unavailable):
+                    text += "\nExisting ViDiHand2 runtime checkpoints can also be used."
+                text += "\nOpen Model Manager to download or import."
+            else:
+                noun = "model" if len(unavailable) == 1 else "models"
+                text += f"\nWarning: {len(unavailable)} required {noun} missing.\nOpen Model Manager to download or import."
         set_appearance_style(self.readiness, "color:#ffb45c; font-weight:600;" if unavailable else "")
         self.readiness.setToolTip(tooltip_text("Missing required models:\n" + "\n".join(model.name for model in unavailable) if unavailable else ""))
         self.readiness.setText(text)
@@ -714,14 +740,21 @@ class MainWindow(PreviewExportWorkspace,GemXWorkspace,PromptHMRWorkspace,MammaWo
              (self.project/RESULTS[base_result(self.active_result)][0]).exists()))
         self.slider.trim_enabled = not self.busy and self.info is not None
         self.slider.contact_edit_enabled=not self.busy and not self.contact_saving and self.motion_correction.isChecked() and self.slider.contacts_available
-        self.slider.contact_track_enabled=(self.foot_lock.isChecked(),)*2+(self.hand_lock.isChecked(),)*2
+        self.slider.contact_track_enabled=(
+            (self.foot_lock.isChecked(),)*2+(self.hand_lock.isChecked(),)*2+
+            (self.body_contact.isChecked() and flat,)*len(self.slider.body_tracks))
         self.slider.update()
         self.reset_footlocks_button.setEnabled(self.slider.contact_edit_enabled)
         self.reset_trim_button.setEnabled(self.slider.trim_enabled)
         character=self.selected_character()
         self.export_action.setText('Export Character...' if character else 'Export...')
         self.export_action.setEnabled(not self.busy and (bool(character.get('takes')) and not character.get('needs_retarget') if character else self.source_export_available()))
-        self.export_action.setToolTip(tooltip_text("Choose a character export format and whether to include its mesh. PMX characters also support VMD motion." if character else "Export the current take or all takes of checked people as FBX, BVH or a portable Blender project."))
+        export_tip = "Export the current take or all takes of checked people as FBX, BVH or a portable Blender project."
+        if character:
+            export_tip = "Choose a character export format and whether to include its mesh. PMX characters also support VMD motion."
+        elif tool.key == 'vidihand2':
+            export_tip = "Export the saved first-person skeleton as FBX."
+        self.export_action.setToolTip(tooltip_text(export_tip))
         self.play_button.setEnabled(self.info is not None and self.video_readable)
         for action in self.open_actions:
             action.setEnabled(not self.busy)
@@ -744,6 +777,7 @@ class MainWindow(PreviewExportWorkspace,GemXWorkspace,PromptHMRWorkspace,MammaWo
         self.sync_mamma_controls()
         self.sync_prompthmr_controls()
         self.sync_gemx_controls()
+        self.sync_first_person_controls()
         if hasattr(self,'camera_tools'):self.camera_tools.sync()
 
     def sync_correction_floor_preview(self):
@@ -813,6 +847,7 @@ class MainWindow(PreviewExportWorkspace,GemXWorkspace,PromptHMRWorkspace,MammaWo
         self.update_readiness()
 
     def selected_result(self, correction=None):
+        if self.model_choice.currentData()=="vidihand2":return "initial"
         gvhmr=self.model_choice.currentData()=='gvhmr'
         return result_kind(gvhmr and self.htd_refine.isChecked(),gvhmr and self.footmr_refine.isChecked(),
             self.motion_correction.isChecked() if correction is None else correction,
@@ -843,7 +878,7 @@ class MainWindow(PreviewExportWorkspace,GemXWorkspace,PromptHMRWorkspace,MammaWo
         if hasattr(self,'camera_tools'):self.camera_tools.canvas.update()
 
     def preview_preparation_available(self):
-        if self.model_choice.currentData()=='gemx':return False
+        if self.model_choice.currentData() in ('gemx','vidihand2'):return False
         if self.project is None or self.busy or self.contact_saving:return False
         if not (self.project/RESULTS[base_result(self.active_result)][0]).is_file():return False
         info=self.contact_tracks.get(base_result(self.active_result),{})
@@ -854,22 +889,25 @@ class MainWindow(PreviewExportWorkspace,GemXWorkspace,PromptHMRWorkspace,MammaWo
         return ((self.project/RESULTS[self.active_result][0]).is_file()
                 and result_is_current(self.project,self.active_result))
 
-    def prepare_target_preview(self):
-        if self.model_choice.currentData()=='gemx':return
-        if self.project is None or self.busy or self.contact_saving:return
+    def prepare_target_preview(self, *, projects=None):
+        if self.model_choice.currentData()=='gemx':return False
+        if self.project is None or self.busy or self.contact_saving:return False
         from .mixamo_data import current
-        projects=[self.project]
-        if self.people_state:
-            from .people_store import safe_child
-            projects += [safe_child(self.people_root,take['project']) for person in self.people_state['people']
-                if person.get('checked') for take in person.get('takes',[])]
+        if projects is None:
+            projects=[self.project]
+            if self.people_state:
+                from .people_store import safe_child
+                projects += [safe_child(self.people_root,take['project']) for person in self.people_state['people']
+                    if person.get('checked') for take in person.get('takes',[])]
         jobs=[]
         for project in dict.fromkeys(projects):
             from .flow_placement import needs_update
             placement_old=self.model_choice.currentData()=='flowhmr' and needs_update(project)
             if (project/RESULTS[base_result(self.active_result)][0]).is_file() and (placement_old or result_is_current(project,self.active_result) and not current(project,self.active_result)):
                 jobs.append(('rig',['--project',str(project),'--result',self.active_result]))
-        if jobs:self.start_jobs(jobs)
+        if jobs:
+            self.start_jobs(jobs)
+        return bool(jobs)
 
     def open_model_manager(self):
         dialog = ModelsDialog(self)
@@ -920,7 +958,10 @@ class MainWindow(PreviewExportWorkspace,GemXWorkspace,PromptHMRWorkspace,MammaWo
             self.clear_preview()
             self.reset_people()
             self.motion_view.auto_fit = True
+            self.clear_first_person_calibration()
             self.video_path, self.project, self.info = path, None, None
+            self._restore_arm_lengths_for=None
+            self.restore_arm_lengths()
             self._rife_source_fps = 0
             self.rife_interpolation.setChecked(False)
             self.setWindowTitle('RGB MoCap | Motion Workspace')
@@ -1017,6 +1058,8 @@ class MainWindow(PreviewExportWorkspace,GemXWorkspace,PromptHMRWorkspace,MammaWo
         self.stop_playback()
         self.clear_preview()
         self.motion_view.auto_fit = True
+        if not keep_current_options and project != self.project:
+            self.clear_first_person_calibration()
         self.project = project
         camera_background = self.camera_tools.background_options() if keep_current_options else {}
         self.camera_tools.restore_background(camera_background)
@@ -1025,6 +1068,12 @@ class MainWindow(PreviewExportWorkspace,GemXWorkspace,PromptHMRWorkspace,MammaWo
         saved_root=storage_root(project,manifest)
         self.setWindowTitle('RGB MoCap | '+(saved_root.name if saved_root else 'Motion Workspace'))
         pipeline = manifest.get("pipeline", {})
+        self._restore_arm_lengths_for=None
+        if pipeline.get("model")=="vidihand2" and not keep_current_options:
+            camera_mode=manifest.get("vidihand_camera_mode","automatic")
+            self.first_person_camera.setCurrentIndex(max(0,self.first_person_camera.findData(camera_mode)))
+            self._restore_arm_lengths_for=project
+            self.restore_arm_lengths()
         pending_result = (self.selected_result() if keep_current_options and
                           pipeline.get('model', 'gvhmr') == self._selected_tool else None)
         from .flow_camera import saved_camera_options
@@ -1111,6 +1160,8 @@ class MainWindow(PreviewExportWorkspace,GemXWorkspace,PromptHMRWorkspace,MammaWo
         return True
 
     def seek(self, index):
+        if index and self.motion_view.first_person_camera_edit is not None:
+            self.cancel_first_person_camera_edit()
         self.frame_number.blockSignals(True)
         self.frame_number.setValue(index + 1)
         self.frame_number.blockSignals(False)
@@ -1327,6 +1378,7 @@ class MainWindow(PreviewExportWorkspace,GemXWorkspace,PromptHMRWorkspace,MammaWo
         if tool.key=='mamma':return self.run_mamma()
         if tool.key=='prompthmr':return self.run_prompthmr()
         if tool.key=='gemx':return self.run_gemx()
+        if tool.key=='vidihand2':return self.run_first_person()
         if tool.key=='exmr' and self.people_root is not None:
             from .storage import atomic_json
             path=self.people_root/'project.json';state=json.loads(path.read_text(encoding='utf-8'))
@@ -1357,7 +1409,7 @@ class MainWindow(PreviewExportWorkspace,GemXWorkspace,PromptHMRWorkspace,MammaWo
     def selected_correction_options(self):
         from .correction_settings import correction_options
         return correction_options({'auto_floor':self.auto_floor.isChecked(),'floor':self.floor_height.value(),
-                                   'mode':self.correction_mode.currentData(),'foot_lock':self.foot_lock.isChecked(),'hand_lock':self.hand_lock.isChecked(),
+                                   'mode':self.correction_mode.currentData(),'foot_lock':self.foot_lock.isChecked(),'hand_lock':self.hand_lock.isChecked(),'body_contact':self.body_contact.isChecked(),
                                    'preset':self.correction_preset.currentData(),'pelvis_offset':self.pelvis_offset.value()})
 
     def update_correction_description(self):
@@ -1375,12 +1427,12 @@ class MainWindow(PreviewExportWorkspace,GemXWorkspace,PromptHMRWorkspace,MammaWo
     def restore_correction_options(self, options):
         from .correction_settings import correction_options
         options=correction_options(options)
-        controls=(self.correction_mode,self.correction_preset,self.auto_floor,self.floor_height,self.pelvis_offset,self.foot_lock,self.hand_lock)
+        controls=(self.correction_mode,self.correction_preset,self.auto_floor,self.floor_height,self.pelvis_offset,self.foot_lock,self.hand_lock,self.body_contact)
         for control in controls:control.blockSignals(True)
         try:
             self.correction_preset.setCurrentIndex(self.correction_preset.findData(options['preset']))
             self.correction_mode.setCurrentIndex(self.correction_mode.findData(options['mode']))
-            self.foot_lock.setChecked(options['foot_lock']);self.hand_lock.setChecked(options['hand_lock'])
+            self.foot_lock.setChecked(options['foot_lock']);self.hand_lock.setChecked(options['hand_lock']);self.body_contact.setChecked(options['body_contact'])
             self.auto_floor.setChecked(options['auto_floor']);self.floor_height.setValue(options['floor'])
             self.pelvis_offset.setValue(options['pelvis_offset'])
         finally:
@@ -1424,26 +1476,36 @@ class MainWindow(PreviewExportWorkspace,GemXWorkspace,PromptHMRWorkspace,MammaWo
         if info and self.info and (info['context']['frames']!=self.info['frames'] or info['context']['fps']!=self.info['fps']):info=None
         self.slider.set_contacts(info['ranges'] if info else None,info['automatic'] if info else None,
             editable=not self.busy and not self.contact_saving and self.motion_correction.isChecked(),
-            identity=(str(self.project),base),token=id(info))
+            identity=(str(self.project),base),token=id(info),overrides=info['overrides'] if info else None)
         from .foot_contacts import contact_levels
         self.motion_view.foot_lock_levels=lambda frame:contact_levels(info,frame)
 
-    def foot_contacts_changed(self,ranges):
-        self.save_foot_contacts(ranges)
+    def foot_contacts_changed(self,overrides,ranges):
+        self.save_foot_contacts(overrides,ranges)
 
     def reset_foot_contacts(self):
         self.save_foot_contacts(None)
 
-    def save_foot_contacts(self,ranges):
+    def save_foot_contacts(self,overrides,ranges=None):
         if self.project is None or self.busy or self.contact_saving:return
         base=base_result(self.active_result);info=self.contact_tracks.get(base)
         if info is None:return
+        from .foot_contacts import BODY_KEYS
+        if overrides is None:
+            overrides=[None]*len(info['ranges'])
+            ranges=info['automatic']
+        body={key:track for key,track in zip(BODY_KEYS,overrides[4:]) if track is not None}
         self.stop_playback();self.contact_saving=True
-        try:self.contact_save_token=self.contact_writer.request(self.project,base,ranges,info['context'])
+        try:self.contact_save_token=self.contact_writer.request(self.project,base,overrides[:4],info['context'],body=body)
         except Exception as error:
-            self.contact_saving=False;self.status.setText('Cannot save contact-lock timing: '+str(error));return
+            self.contact_saving=False
+            self.slider.set_contacts(info['ranges'],info['automatic'],self.motion_correction.isChecked(),
+                                     (str(self.project),base),object(),info['overrides'])
+            self.status.setText('Cannot save contact-lock timing: '+str(error));return
+        self.contact_previous=(self.project,base,info)
         # Keep immutable metadata while the writer commits off the GUI thread.
-        self.contact_tracks[base]={**info,'ranges':ranges if ranges is not None else info['automatic'],'manual':ranges is not None,'unsaved':True}
+        self.contact_tracks[base]={**info,'ranges':ranges,'overrides':overrides,
+                                   'manual':any(track is not None for track in overrides),'unsaved':True}
         self.status.setText('Saving contact-lock timing...')
         self.update_readiness()
 
@@ -1456,17 +1518,24 @@ class MainWindow(PreviewExportWorkspace,GemXWorkspace,PromptHMRWorkspace,MammaWo
             if base_result(key[1])==record['base']:
                 take=scene.by_project.get(self.project)
                 if take:
-                    take.set_contacts(info['ranges'])
+                    take.set_contacts(info['ranges'][:4])
                     take.contact_revision=record['state']['revision']
         if sequence==self.contact_save_token:
             if self.preview_data is not None:self.apply_preview()
+            else:self.update_foot_contacts()
             self.status.setText('Contact-lock timing saved. Apply Correction to update the motion and FBX.')
 
     def foot_contacts_failed(self,sequence,message):
-        if sequence==self.contact_save_token:self.status.setText('Cannot save contact-lock timing: '+message)
+        if sequence==self.contact_save_token:
+            project,base,previous=self.contact_previous
+            if project==self.project:
+                self.contact_tracks[base]=previous
+                self.update_foot_contacts()
+            self.status.setText('Cannot save contact-lock timing: '+message)
 
     def foot_contacts_settled(self,sequence):
         if sequence==self.contact_save_token:
+            self.contact_previous=None
             self.contact_saving=False;self.update_readiness()
 
     def prepare_mesh(self):
@@ -1490,7 +1559,7 @@ class MainWindow(PreviewExportWorkspace,GemXWorkspace,PromptHMRWorkspace,MammaWo
         try:remember_model(model)
         except (OSError,ValueError) as error:self.log.append('Cannot save the AI Motion Model choice: '+str(error))
 
-    def start_jobs(self, jobs, refresh_characters=False):
+    def start_jobs(self, jobs, refresh_characters=False, camera_changed=False):
         if self.busy:
             return
         jobs=list(jobs)
@@ -1500,12 +1569,14 @@ class MainWindow(PreviewExportWorkspace,GemXWorkspace,PromptHMRWorkspace,MammaWo
         self.character_refresh_queue=[]
         if refresh_characters:
             try:
-                self.prepare_character_refresh(jobs)
+                self.prepare_character_refresh(jobs, camera_changed=camera_changed)
             except (OSError, ValueError, KeyError) as exc:
                 self.character_refresh_queue=[]
-                self.status.setText(f'Cannot update linked characters: {exc}')
-                self.update_readiness()
-                return
+                if not camera_changed:
+                    self.status.setText(f'Cannot update linked characters: {exc}')
+                    self.update_readiness()
+                    return
+                self.log.append(f'Camera adjustment will continue. Retarget linked characters again: {exc}')
         self._batch_started_at = time.monotonic()
         self._batch_has_motion = False
         self.task_state.reset(self._batch_started_at)
@@ -1678,7 +1749,10 @@ class MainWindow(PreviewExportWorkspace,GemXWorkspace,PromptHMRWorkspace,MammaWo
         if stage=='gemx_reconstruct':
             self._batch_request=Path(arguments[arguments.index('--request')+1])
         try:
-            command = worker_command(stage, *arguments)
+            if stage in ("vidihand_track","vidihand_refit"):
+                command = self.first_person_command(self.job_project,refit=stage=="vidihand_refit")
+            else:
+                command = worker_command(stage, *arguments)
         except (OSError, ValueError, RuntimeError) as error:
             self.failed=True
             self.log.append(str(error))
@@ -1899,6 +1973,9 @@ class MainWindow(PreviewExportWorkspace,GemXWorkspace,PromptHMRWorkspace,MammaWo
             self.status.setText('Cancelling project save...')
             self.cancel_button.setEnabled(False)
             return
+        if self.current_stage in ('vidihand_track','vidihand_refit') and self.process is not None:
+            self.cancel_first_person()
+            return
         from shiboken6 import isValid
         pending=getattr(self,'cancel_process',None)
         if pending is not None and isValid(pending) and pending.state()!=QProcess.NotRunning:
@@ -1942,6 +2019,10 @@ class MainWindow(PreviewExportWorkspace,GemXWorkspace,PromptHMRWorkspace,MammaWo
                 self.apply_preview()
 
     def clear_preview(self):
+        if self.motion_view.first_person_camera_edit is not None:
+            self.cancel_first_person_camera_edit()
+        if hasattr(self,'camera_tools') and self.camera_tools.edit_project is not None:
+            self.camera_tools.clear_edit()
         self._face_overlay_key=None
         self.motion_view.face_archive=None
         self.motion_view.face_surfaces.clear()
@@ -2000,6 +2081,9 @@ class MainWindow(PreviewExportWorkspace,GemXWorkspace,PromptHMRWorkspace,MammaWo
             if not self.busy and signature!=self.preview_signature:self.refresh_results()
             return
         self.video_view.set_observations(data.arrays)
+        if self.model_choice.currentData()=="vidihand2":
+            self.apply_first_person_preview(data)
+            return
         display_kind=self.active_result
         corrected=display_kind.startswith('corrected_')
         native_soma=self.model_choice.currentData()=='gemx'
@@ -2056,12 +2140,15 @@ class MainWindow(PreviewExportWorkspace,GemXWorkspace,PromptHMRWorkspace,MammaWo
         # Source pose is the comparison reference. Never deform this surface
         # to make an imperfect export skeleton appear to fit it exactly.
         selected_mesh=None
+        contact_track=data.contact_tracks.get(base_result(display_kind),{})
+        body_contacts=contact_track.get('body_contacts') if overlay_available and display_kind.startswith('corrected_') else None
         # Preserve a selected legacy baked preview if the export skin has not
         # been prepared yet. Never pair it with a different result's bones.
         self.motion_view.set_motion((rig_points if rig_points is not None else data.arrays.get(camera_name)) if available or overlay_available else None,
                                    data.summaries.get(camera_name),data.project/(camera_name+'.npz'),
                                    rotations=data.arrays.get(camera_name.replace('_joints','_rotations')) if available or overlay_available else None,
-                                   mesh_frames=(selected_mesh if selected_mesh is not None else data.arrays.get(name.replace('_joints','_mesh'))) if available else None,mesh_asset=data.mesh_asset)
+                                   mesh_frames=(selected_mesh if selected_mesh is not None else data.arrays.get(name.replace('_joints','_mesh'))) if available else None,
+                                   mesh_asset=data.mesh_asset,body_contacts=body_contacts)
         self.motion_view.target_frames=data.arrays.get(display_kind+'_rig') if target_current else None
         self.motion_view.target_asset=data.target_assets.get(display_kind) if target_current else None
         self.motion_view.mesh_binding=self.motion_view.target_asset.get('binding') if selected_mesh is not None and self.motion_view.target_asset else None
@@ -2132,6 +2219,11 @@ class MainWindow(PreviewExportWorkspace,GemXWorkspace,PromptHMRWorkspace,MammaWo
             self.export_character(self.selected_character());return
         if self.busy or not self.source_export_available():
             self.status.setText('Selected motion is unavailable or has pending correction edits. Apply Correction / Prepare Preview before exporting.');return
+        if self.model_choice.currentData()=="vidihand2":
+            from .person_names import export_stem
+            self._source_export_options={"format":"fbx"}
+            self.export_source_take(self.project,self.current_export(),export_stem("ViDiHand2 Arms"))
+            return
         from .source_export_dialog import SourceExportDialog
         people=self.checked_people() if self.people_state is not None else []
         take_count=sum(len(person.get('takes',[])) for person in self.people_state['people']) if self.people_state else 0

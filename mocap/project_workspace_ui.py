@@ -48,6 +48,7 @@ DEFAULT_SETTINGS = {
         'preset': ('correction_preset', 'Lock Preset'),
         'foot_lock': ('foot_lock', None),
         'hand_lock': ('hand_lock', None),
+        'body_contact': ('body_contact', None),
     }),
     'processing_options': ('Processing Resources', {
         'resource_mode': ('compute_mode', 'Resource Mode'),
@@ -356,6 +357,8 @@ class ModelWorkspace:
             workspace.model_project(root,state['active_model'],state)
             if self.workspace_root is not None and self.workspace_root!=root and not self.busy:
                 self.remember_workspace_model()
+            if self.workspace_root != root:
+                self.clear_first_person_calibration()
             self.clear_mamma_inputs()
             self.workspace_root=root
             self._workspace_camera=None

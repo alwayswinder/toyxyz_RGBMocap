@@ -5,6 +5,8 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+import numpy as np
+
 from _MyTools.export import max_export
 from mocap import export_copy
 from mocap.biped_bvh import bone_names
@@ -48,6 +50,11 @@ class MaxExportTest(unittest.TestCase):
         self.folder = Path(temporary.name)
         self.source = self.folder / 'source.bvh'
         self.source.write_bytes(sample())
+        # A prepared take commits its reference geometry beside the motion; export
+        # reads the sole clearance and auto floor from it.
+        np.savez(self.folder / 'rig.npz', fbx_rest=np.zeros((52, 3), np.float32))
+        (self.folder / 'initial_mixamo.json').write_text(
+            json.dumps({'asset_file': 'rig.npz'}), encoding='utf-8')
         self.target = self.folder / '动作.max'
         self.target.write_bytes(b'previous scene')
         self.request = self.folder / 'request.json'

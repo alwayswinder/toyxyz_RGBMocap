@@ -7,6 +7,12 @@ retained license files and provider agreements contain the full terms.
 
 ## AI tools and models
 
+ViDiHand2 setup fetches the [pinned upstream source](https://github.com/NTUYWANG103/ViDiHand/tree/23cf80c292f2fb2db20caa1dee96516a63ee30a7).
+Model Manager obtains the [pinned checkpoints](https://huggingface.co/WANG-XIXI/ViDiHand/tree/5117c7a34939cd6a2af0da12859237a38ede4276/vidihand_v2)
+separately. Confirm source and checkpoint permissions with the provider for your
+intended use. MANO and the optional VGGT-Omega camera checkpoint retain their
+own terms. [ViDiHand2 setup](docs/FIRST_PERSON_ARMS.md) · [Research citation](docs/CITATIONS.md#vidihand2)
+
 Optional RIFE frame interpolation uses an inference-only adaptation of the
 [ComfyUI-Frame-Interpolation RIFE network](https://github.com/Fannovel16/ComfyUI-Frame-Interpolation/tree/26545cc2dd95bc3d27f056016300673bdeee78f5/vfi_models/rife).
 The [upstream MIT license](third_party/RIFE/LICENSE) is retained. Model Manager
@@ -19,6 +25,13 @@ build. [Metric3D](https://github.com/YvanYin/Metric3D) source/weights retain the
 provider terms. Compatibility adapters do not relicense those sources or remove
 AGPL obligations. Neither camera weights nor compiled extensions are checked into
 this repository. See the [PromptHMR camera guide](docs/models/PROMPTHMR.md#moving-camera-setup-and-behavior).
+
+PromptHMR's experimental FastCam option retrieves verified optimizer files from
+[WorldHMR-FastCam](https://github.com/chien90190/worldhmr-fastcam) under its
+[research license](https://github.com/chien90190/worldhmr-fastcam/blob/9a51161def35034bd31e27e9e78105bdab0e3ff2/LICENSE).
+The optional setup downloads verified source files directly from upstream after
+the user reviews and accepts the license. RGB MoCap includes the integration adapter.
+See the [FastCam setup guide](docs/models/PROMPTHMR.md#optional-fastcam-world-correction).
 
 
 Character import, baking and portable scene export use a separate, unmodified Blender 4.5 LTS runtime

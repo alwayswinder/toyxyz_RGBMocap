@@ -62,6 +62,9 @@
 .\runtime\python.exe -X utf8 -B -m unittest discover -s _MyTools/tests
 .\runtime\python.exe -X utf8 -B -c "from pathlib import Path; from mocap.runtime_registry import activate; activate(Path.cwd(), 'gui'); import unittest; unittest.main(module=None, argv=['unittest', 'discover', '-s', 'tests'])"
 .\runtime\python.exe -X utf8 -B tools\check_source.py
+.\runtime\python.exe -X utf8 -B tools\refresh_source_manifest.py 2026-12-03
 ```
+
+`tools/refresh_source_manifest.py` 按 `git ls-tree` 的跟踪文件重算大小与 SHA-256（自身除外），合并后先提交代码再重新生成清单，避免把未提交的改动写入清单。
 
 未安装 VGGT-Omega（`models/flowhmr/vggt_omega_1b_512.pt`）时，`tests/test_flow_intrinsics.py` 的相机选项测试会失败；这是模型环境缺失，不是合并回归。

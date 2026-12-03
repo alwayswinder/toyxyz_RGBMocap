@@ -86,8 +86,8 @@
     },
     {
       "path": "_MyTools/UPSTREAM_MERGE.md",
-      "bytes": 6607,
-      "sha256": "03c2220c7d0f1529e64afbe5f9f43c5ae135c6a27e981451c351e7d6b5309216"
+      "bytes": 6887,
+      "sha256": "91f69bf58cfbdacf92db2dd8b09655f8b69049e95e019f2e7d61949d5f45f30a"
     },
     {
       "path": "_MyTools/correction/root_smoothing.py",
@@ -13606,8 +13606,8 @@
     },
     {
       "path": "tools/refresh_source_manifest.py",
-      "bytes": 3143,
-      "sha256": "d8de48783df45ffcf2ba297769975fef1d15db08ff957cbe4519e4243e9ca1ec"
+      "bytes": 3382,
+      "sha256": "a7c072f5f8dd5aab38bdfba4df5861fc2d2a44b2aea9790b4ff68de9bdbd579d"
     },
     {
       "path": "tools/runtime_support.py",

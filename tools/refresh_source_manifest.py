@@ -28,24 +28,30 @@ def tracked() -> list[tuple[str, str, int]]:
 
 
 def digests(rows) -> dict[str, str]:
-    """Hash every blob through one `git cat-file --batch` stream."""
+    """Hash every blob through one `git cat-file --batch` stream.
+
+    Requests and responses are interleaved: writing every request first would
+    fill the child's stdout pipe on Windows and deadlock the batch process.
+    """
     if not rows:
         return {}
     process = subprocess.Popen(['git', 'cat-file', '--batch'], cwd=ROOT,
                                stdin=subprocess.PIPE, stdout=subprocess.PIPE)
     try:
-        for _, sha, _ in rows:
-            process.stdin.write(sha.encode('ascii') + b'\n')
-        process.stdin.flush()
         out = {}
         for path, sha, size in rows:
+            process.stdin.write(sha.encode('ascii') + b'\n')
+            process.stdin.flush()
             header = process.stdout.readline().split()
             if len(header) != 3 or header[1] != b'blob' or int(header[2]) != size:
                 raise ValueError(f'Unexpected blob header for {path}: {header!r}')
-            body = process.stdout.read(size)
+            body = b''
+            while len(body) < size:
+                chunk = process.stdout.read(size - len(body))
+                if not chunk:
+                    raise ValueError(f'Short blob read for {path}')
+                body += chunk
             process.stdout.read(1)  # trailing newline
-            if len(body) != size:
-                raise ValueError(f'Short blob read for {path}')
             out[path] = hashlib.sha256(body).hexdigest()
         return out
     finally:

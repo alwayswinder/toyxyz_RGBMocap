@@ -86,8 +86,8 @@
     },
     {
       "path": "_MyTools/UPSTREAM_MERGE.md",
-      "bytes": 6887,
-      "sha256": "91f69bf58cfbdacf92db2dd8b09655f8b69049e95e019f2e7d61949d5f45f30a"
+      "bytes": 7066,
+      "sha256": "64b3c49fc5438a5d1d44aeef1fa0113f03e0e3bb625e9d692c43a1492f47bb1d"
     },
     {
       "path": "_MyTools/correction/root_smoothing.py",
@@ -101,18 +101,18 @@
     },
     {
       "path": "_MyTools/export/bvh_to_max.py",
-      "bytes": 1764,
-      "sha256": "69deafd237caefab110dffeaa3cf0990e0c7dea0601bab9eeacb8588644c14b6"
+      "bytes": 1895,
+      "sha256": "8de777a20de13db3492902c26b47076a306ad463b47d47cc2d363960fe77b1f4"
     },
     {
       "path": "_MyTools/export/max_export.py",
-      "bytes": 6473,
-      "sha256": "22b44a9b1e1c8b970c26de6f503eb344e525ec893584694a29bc3ed0a10c6c66"
+      "bytes": 6598,
+      "sha256": "26c68f4b91a79421019a1c4a6f960c265a6b60f75142ade9aff437b189ae0368"
     },
     {
       "path": "_MyTools/export/max_export_scene.ms",
-      "bytes": 1181,
-      "sha256": "59e97230ab87b4cc9e1bfe1084889762918880409f8baeacab928fc38cd31671"
+      "bytes": 1578,
+      "sha256": "18acf75d9774e2d4acf71466cd9725e2d94cfbd3e572ea95389d54f82ba4d9dc"
     },
     {
       "path": "_MyTools/licenses/flowhmr_biped/LICENSE",
@@ -136,8 +136,8 @@
     },
     {
       "path": "_MyTools/tests/test_max_export.py",
-      "bytes": 10173,
-      "sha256": "d44d0e70f1c0d5cdc9454e2b2f7ffddbd65681665862a25817ec5a3efc03c62d"
+      "bytes": 11302,
+      "sha256": "7e7ce4104e082daed5467fc52ed5fb995dced83e34d7c4dc596ec45a5eba7a30"
     },
     {
       "path": "app.py",

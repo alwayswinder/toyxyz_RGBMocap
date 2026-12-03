@@ -11,6 +11,7 @@ def main():
     parser.add_argument('output', type=Path, help='Destination .max file')
     parser.add_argument('--profile', choices=('generic', 'biped'), default='generic',
                         help='Profile used when the input BVH was exported')
+    parser.add_argument('--save-version', type=int, help='Target 3ds Max release year, e.g. 2024')
     args = parser.parse_args()
     from mocap.biped_bvh import convert as biped
     from .max_export import convert, executable
@@ -30,7 +31,7 @@ def main():
                 shutil.copyfileobj(inp, out, 1024 * 1024)
         def progress(kind, **event):
             print(event.get('message', kind), flush=True)
-        convert(staged, target, work / 'request.json', progress)
+        convert(staged, target, work / 'request.json', progress, save_version=args.save_version)
         if file_stat(source) != stamp:
             raise ValueError('Input BVH changed during conversion. Output was not replaced.')
         os.replace(staged, target)

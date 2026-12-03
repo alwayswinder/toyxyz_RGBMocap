@@ -15,7 +15,14 @@
         if span.start.frame != 0 or span.end.frame != frames-1 or frameRate != fps do throw "Imported BVH timeline differs from the source"
         animationRange = span
         sliderTime = span.start
-        if not saveMaxFile (folder + "motion.max") quiet:true do throw "Could not save the animated scene"
+        local scene = folder + "motion.max"
+        local saveVersion = maxOps.mxsCmdLineArgs[#saveVersion]
+        local currentVersion = 1998 + (maxVersion())[1] / 1000
+        local saved = if saveVersion == undefined or (saveVersion as integer) == currentVersion then
+            saveMaxFile scene quiet:true
+        else
+            saveMaxFile scene saveAsVersion:(saveVersion as integer) quiet:true
+        if not saved do throw "Could not save the animated scene in the requested 3ds Max format"
         format "RGBMOCAP_OK\n" to:report
     ) catch (format "FAIL: %\n" (getCurrentException()) to:report)
     close report

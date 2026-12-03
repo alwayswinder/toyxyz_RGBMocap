@@ -79,7 +79,7 @@ def prepare_bvh(source, target, progress=lambda: None):
     return frames, fps
 
 
-def convert(source, target, request, emit=lambda *a, **k: None):
+def convert(source, target, request, emit=lambda *a, **k: None, *, save_version=None):
     """Replace only an owned staged BVH with a successfully saved Max scene."""
     batch = executable()
     work = staging(target, request)
@@ -96,6 +96,8 @@ def convert(source, target, request, emit=lambda *a, **k: None):
         shutil.copyfile(Path(__file__).with_name('max_export_scene.ms'), script)
         args = [str(batch), str(script), '-log', str(work / 'max.log'),
                 '-mxsString', f'frames:{frames}', '-mxsString', f'fps:{fps}']
+        if save_version is not None:
+            args += ['-mxsString', f'saveVersion:{save_version}']
         started = time.monotonic()
         with (work / 'console.log').open('wb') as log:
             process = subprocess.Popen(args, stdout=log, stderr=subprocess.STDOUT,

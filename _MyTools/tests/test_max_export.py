@@ -172,6 +172,23 @@ class MaxExportTest(unittest.TestCase):
                 max_export.convert(self.source, self.target, self.request)
         self.assertEqual(unrelated.read_text(encoding='utf-8'), 'keep')
 
+    def test_save_version_reaches_the_batch_command(self):
+        # The MAXScript reads either saveMaxFile form from mxsCmdLineArgs, so the
+        # flag must appear only when a target release was requested.
+        for version, expected in ((None, []), (2024, ['saveVersion:2024'])):
+            with self.subTest(save_version=version):
+                launched = []
+                def capture(args, **kwargs):
+                    launched.append(args)
+                    raise RuntimeError('stop before launch')
+                with patch.object(max_export, 'executable', return_value=Path('3dsmaxbatch.exe')), \
+                     patch.object(max_export.subprocess, 'Popen', side_effect=capture):
+                    with self.assertRaisesRegex(RuntimeError, 'stop before launch'):
+                        max_export.convert(self.source, self.target, self.request, save_version=version)
+                self.assertEqual([value for value in launched[0] if value.startswith('saveVersion:')],
+                                 expected)
+                self.assertEqual(launched[0].count('-mxsString'), 2 + len(expected))
+
     def test_generic_bvh_copy_stays_byte_identical(self):
         self.target = self.folder / 'copy.bvh'
         self.rows()

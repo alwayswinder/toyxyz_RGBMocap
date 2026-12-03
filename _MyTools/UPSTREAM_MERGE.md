@@ -49,7 +49,7 @@
 
 ## BVH 转 Max
 
-从源码目录运行。默认输入为米制 Y-up 的 Humanoid52 BVH。对已校准的 FlowHMR 或 RGB MoCap Biped BVH 使用 `--profile biped`。需要本机已激活的 3ds Max。自定义安装位置可通过 `RGB_MOCAP_3DSMAX_BATCH` 指定。
+从源码目录运行。默认输入为米制 Y-up 的 Humanoid52 BVH。对已校准的 FlowHMR 或 RGB MoCap Biped BVH 使用 `--profile biped`。需要本机已激活的 3ds Max。自定义安装位置可通过 `RGB_MOCAP_3DSMAX_BATCH` 指定。`--save-version 2024` 传给 MAXScript 的 `saveAsVersion:`，把场景另存为目标发布版本；省略时按本机版本保存，与目标版本相同时也走普通保存。
 
 ```powershell
 .\runtime\python.exe -I -X utf8 -B tools\bvh_to_max.py input.bvh output.max

@@ -1,10 +1,27 @@
 # RGB MoCap 上游合并说明
 
-本地扩展基于 `1842809`（2026-11-29，Add editable Body Contact tracks and viewport labels）。上一轮基线是 `174fe46`。`export/` 保存 Biped 手腕和手指校准、BVH 转 Max 的 Python 实现及 MAXScript。`correction/` 保存 AutoGenerate 使用的根位移平滑。`tests/` 保存导出回归测试。
+本地扩展基于 `7ddc407`（2026-12-03，Clarify preview-only video privacy controls）。之前的基线依次是 `1842809`（2026-11-29）和 `174fe46`。`export/` 保存 Biped 手腕和手指校准、BVH 转 Max 的 Python 实现及 MAXScript。`correction/` 保存 AutoGenerate 使用的根位移平滑。`tests/` 保存导出回归测试。
 
 上游在 `174fe46` 把 PEAR 实时跟踪整体迁到 [RGB MoCap Live](https://github.com/toyxyz/rgbmocap_live)。本地跟随该决定：`mocap/pear/`、PEAR 模型行、`pear_ui`/`pear_runtime` 与 `tools/setup_pear.py` 不再存在，遗留安装由 `mocap/legacy_pear_removal.py` 清理；相机对齐 overlay 现在只供 MAMMA gravity 使用。
 
-## 本轮合并（`174fe46`..`1842809`）
+## 本轮合并（`1842809`..`7ddc407`）
+
+上游新增实验性物体跟踪（SAM 3.1 人物锚定的物体轨迹、可选 `Setup_MoSE3.cmd` 源码、
+`object_worker_boot.py`、物体 FBX 导出），只作用于预览端的视频隐私控制（像素化
+与隐藏视频），最近项目菜单及其在处理中的安全重开，时间轴 `[`/`]` 修剪快捷键，
+视频帧时序与 Original FPS（含视频流结尾和 GEM-X trim 夹取），以及 SAM 3.1
+显存削减和排除点击。合并时的处理：
+
+| 位置 | 合并方式 |
+| --- | --- |
+| `mocap/gui.py` | 只出现一处冲突：派生文件保存阶段同时保留本地 `save_max` 与上游新增的 `object_fbx`，其余采用上游。 |
+| `docs/USER_GUIDE.md` | 冲突处采用上游措辞：`people_ui.py` 现在把侧栏页签标为 **Track**/**Stream**，故写入 **Track** 标签页。本地 `.max`、Biped 与 `_MyTools` 导出说明全部保留。 |
+| `mocap/export_copy.py`、`mocap/worker.py`、`mocap/worker_progress.py`、`mocap/workflow_jobs.py`、`mocap/source_export_dialog.py`、`_MyTools/` | 上游本轮未触碰这些文件，自动合并；`.max` 格式、`save_max` 阶段、`smooth_root_xz` 与 Biped 校准保持不变。 |
+| `SOURCE_MANIFEST.json` | 按 `git ls-tree` 的跟踪文件重新生成，补上此前遗漏的 `mocap/first_person/`、`mocap/body_contacts.py`、`docs/samples/` 与本轮新增模块和测试；`tools/check_source.py` 通过。 |
+
+遇到冲突时，先采用上游的任务调度、相机选项和导出发布逻辑，再接回表中选项和调用。检查桌面菜单、worker 路由、安装包文件和自动化兼容入口。
+
+## 上一轮合并（`174fe46`..`1842809`）
 
 上游新增 Body Contact、手动相机调整、ViDiHand2 第一人称、PromptHMR FastCam/GeoCalib、Unreal 烘焙等，并重写了 BVH 导出的参考几何与自动地面逻辑。合并时的处理：
 

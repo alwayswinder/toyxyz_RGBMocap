@@ -212,6 +212,9 @@ checks the wheel hashes and tests CUDA before registering a generation.
 
 `mocap/gemx_pipeline.py` publishes a native generation only after the clip,
 77 joint transforms, shaped rig and evaluated SOMA surface are complete.
+Optional **Smoothing** (`gemx_options.py`, default off) filters the inferred SOMA
+parameters in `gemx_smoothing.py` before that evaluation, so preview, correction
+and export share one motion. Off leaves the parameters and outputs unchanged.
 `mocap/gemx_result.py` loads the numeric cache in the GUI without a Torch
 dependency on GEM-X. Use native joint names for retargeting and preserve
 the original target rest skeleton. `gemx_correct.py` derives support geometry
@@ -541,6 +544,31 @@ contact revision. A missing lane uses automatic timing and an empty override
 suppresses that lane. The **Body** timeline toggle also controls viewport
 region names. See the [user workflow](USER_GUIDE.md#body-contact) and the
 [FlowHMR roll comparison](VALIDATION.md#body-contact-roll-comparison).
+
+Body Contact has two optional settings, `hand_floor_guard` and `knee_pin`
+(experimental). Both default off and act only while Body Contact is used. With
+both off, the result must stay bit-identical to Body Contact alone.
+`body_contacts.options_config()` passes them to `BodyContacts`, and `finish()`
+calls them. `pin_legs()` runs before the elbow goals, and `hand_floor()` runs
+after the upper-body clearance.
+
+- Hand Floor Guard: each adapter supplies hand surface points in the wrist
+  frames. For SMPL-X and SMPL-H they are constant, taken from the correction's
+  hand pose. For SOMA they are per frame (`gemx_correct.hand_plan`), with the
+  inferred fingers. The wrist goal rises by the penetration, changes by at
+  most 2 cm per frame at 30 fps, and is solved by
+  `hand_lock.solve(..., continuous=True)`. The elbow branch then stays
+  continuous in time. The guard caps frame-to-frame changes in the added elbow
+  displacement at the same rate, with less lift when needed. Hand Lock keeps
+  `continuous=False`.
+- Knee Pin: per contact range, one knee or shin patch point is held on one
+  floor point through the hip and the native 160 degree knee hinge. The
+  free ankle keeps its world rotation. Foot Lock frames keep their solved leg
+  pose. Only automatic gaps can be bridged, and only while the solved knee stays
+  within 5 cm. Edited knee/shin timings keep their gaps and ease inside the
+  selected intervals. Frames that worsen sampled knee/shin floor penetration or
+  turn the local ankle more than 25 degrees keep their incoming pose. The
+  report adds `pin_segments` and `pin_*` statistics.
 
 ### Treadmill and walking-pad root motion
 
@@ -939,7 +967,7 @@ Qt palette, fonts, widget styles, and timeline geometry when the user clicks
 - The PMX importer accepts `上半身3` or the supported full-width aliases for the middle slot when the actual hierarchy places that bone directly between `上半身` and `上半身2`. Preserve native names and the three-slot torso mapping.
 - The SMPL-family PMX pipeline initializes the pelvis in the captured pelvis orientation before solving contacts. The PMX pelvis and first torso bone can be siblings with nearly coincident pivots, so their position difference is unreliable as a pelvis axis. Use the same pelvis rotation when preserving the hip joint positions during characterization. Verify a standing pose, a jump and a landing with correction enabled, plus a take without foot contacts. Measure the baked foot mesh against the source floor and confirm the source contact timings.
 - The source's applied contact timings are used. **Apply Correction** refreshes linked characters; after other source changes retarget again. Targets that cannot be reached do not cause bone stretching. Different limb lengths can change travel distance, and editing may be required in a 3D tool.
-- VMD **Root Motion Bone** defaults to **Current root**. **Center (センター)** applies the final placed root transform at the native Center pivot and omits the original root track. Preserve Center's existing motion, and reject incompatible hierarchy, weights, constraints or PMX grants. Verify that the new VMD preserves the body transform and composes with each **Position** preset. Check the native VMD bone and IK records, then reimport on a fresh PMX. MMD Tools can reuse an existing Blender Action and retain an earlier master-root F-Curve.
+- The app defaults to **Automatic** for VMD **Root Motion Bone**. With Foot IK enabled, Automatic tries **Center (センター)** on rigs with foot IK goals outside the Center hierarchy. A Center compatibility failure falls back to **Current root**. Explicit selections and the CLI's Current root default are preserved. **Center** applies the final placed root transform at the native Center pivot and omits the original root track. Preserve Center's existing motion, and reject incompatible hierarchy, weights, constraints or PMX grants. Verify that the new VMD preserves the body transform and composes with each **Position** preset. Check the native VMD bone and IK records, then reimport on a fresh PMX. MMD Tools can reuse an existing Blender Action and retain an earlier master-root F-Curve.
 - **Export Character...** offers FBX with or without character mesh, and VMD for PMX characters. VMD is sampled at 30 fps for the same PMX model; facial motion and hair/clothing physics are not generated. VMD **Position** changes the final root's planar translation after applying take placement and PMX waist-grant compensation. Keep height, root rotation and the original PMX bone names and hierarchy. **Place at origin** uses a constant offset per VMD. **In Place** removes planar root translation per sample. Character FBX preserves its imported rest hierarchy and keys body bones, not the armature object. The character viewport uses original-resolution base-color textures with simplified lighting. Texture caches are prepared off the GUI thread, independently of motion; existing characters prepare them on first display.
 - A separate Blender runtime is used for character import, rig evaluation and baking/export; the user need not open Blender for the app workflow. Mixamo FBX import uses Blender 4.5's `bpy.ops.wm.fbx_import` for both binary and ASCII files, including FBX 6.1. Preserve upstream licenses and the bundled Blender environment. See [character retargeting](USER_GUIDE.md#character-retargeting) and [FBX/Blender](USER_GUIDE.md#fbx-and-blender).
 - Mixamo FBX exports with a mesh map the existing Principled BSDF specular tint image to FBX `SpecularColor` during export. The legacy Blender importer restores the texture. The newer Blender importer may skip it in Blender-written FBX files.

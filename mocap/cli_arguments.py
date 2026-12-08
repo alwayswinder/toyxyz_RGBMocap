@@ -90,6 +90,8 @@ def option_parsers(commands, models, take_flags):
                            help='Select horizontal root placement for VMD exports.')
     character.add_argument('--vmd-root-bone', choices=('root', 'center'),
                            help='Keep motion on the current root (default) or move it to Center for VMD.')
+    character.add_argument('--vmd-foot-ik', action='store_true',
+                           help='Export experimental foot IK that stays enabled for the whole take on compatible PMX legs.')
     dry(character)
     json_option(character)
 

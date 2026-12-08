@@ -90,15 +90,35 @@ centers the first frame horizontally and retains subsequent travel. **In Place**
 centers the root horizontally throughout the take. Both modes retain height,
 heading and bone animation. Each exported VMD uses its own starting position.
 
-VMD **Root Motion Bone** defaults to **Current root**. On compatible PMX rigs,
-**Center (センター)** moves the root translation and rotation into the Center bone.
-The VMD contains no master-root keys, so you can use that bone to place the
-character in MMD. This works with any **Position** setting. If the model lacks a
-compatible Center hierarchy, select **Current root**.
+VMD **Root Motion Bone** defaults to **Automatic** in the app. With
+**Export Foot IK (Experimental)** enabled, Automatic uses **Center (センター)**
+when the PMX supports transferring root motion and the foot IK goals are
+outside the Center hierarchy. Automatic uses **Current root** in other cases.
+You can also select either bone explicitly.
+
+**Center** moves root translation and rotation to the Center bone and leaves
+the master root free for placement in MMD. This works with any **Position**
+setting. An explicit Center export requires a compatible PMX hierarchy.
 
 In Blender, import the Center VMD into a freshly imported PMX to verify the
 master root is free. MMD Tools can reuse the current Action and keep
 `全ての親` keys from a previously imported VMD.
+
+**Export Foot IK (Experimental)** adds editable foot IK goals for compatible
+PMX legs. It defaults off. The export bakes the retargeted FK foot position
+and rotation into the IK controls after applying the selected root placement.
+Foot IK stays enabled for the entire take on every compatible leg. The keys
+can preserve the foot goals when you edit a body control such as Center
+(センター), provided the foot IK controls are outside that bone's hierarchy.
+The leg still has to be able to reach its goal after an edit.
+
+The export keeps the baked thigh rotation and can retain the baked knee
+rotation to guide the solver. Toe IK is enabled throughout when the rig and
+take preserve the foot orientation with it. An incompatible leg uses baked
+FK for the entire take. The export log reports IK coverage and warns if IK
+changes the baked knee or foot pose. Check the VMD on the same PMX in MMD
+before editing or blending it. In Blender, enable **Use Property Driver** on
+the MMD model so MMD Tools can apply the VMD IK state.
 
 Separate takes produce separate files. Both FBX options preserve the imported
 character's original bone hierarchy and rest pose separately from its animation;
@@ -1027,7 +1047,7 @@ selected result is missing, reconstruct it; the app reports it as unavailable.
 and the next app launch. The confirmation window lists GVHMR's **HTD Refine**,
 **FootMR** and **HandFlow**, FlowHMR's sampling, Fast SAM and HaMeR options, ExMR's
 camera and smoothing, both models' **Refine Camera Rotation**, PromptHMR's camera
-and interaction, **VGGT-Ω OPT** for FlowHMR and MAMMA, correction mode and locks,
+and interaction, GEM-X's **Smoothing**, **VGGT-Ω OPT** for FlowHMR and MAMMA, correction mode and locks,
 **Track Face** and **Resource Mode**.
 The saved **Automatic** or **Low Memory** mode applies to new MAMMA inputs too.
 Project data such as trim, floor height, pelvis offset, people counts and MAMMA
@@ -1044,6 +1064,7 @@ line and Console report the result.
 | **FlowHMR / ExMR → Refine Camera Rotation** | Optional background refinement of the saved moving-camera display track. Default off. Validates small rotation corrections; unreliable samples retain the original. No motion re-inference. |
 | **ExMR → Camera** | Static Camera for a camera that stays still without zooming; Moving Camera / SimpleVO when it moves. |
 | **ExMR → Smooth Motion** | Reduce small changes between frames. Off keeps the unsmoothed result. |
+| **GEM-X → Smoothing** | Default Off. Weak, Normal or Strong reduces frame-to-frame jitter in the GEM-X body motion, mainly shaking legs and feet, before Motion Correction. Root height is kept. Stronger settings can turn short seated contacts into knee contacts. See the [GEM-X guide](models/GEMX.md#smoothing). |
 | **FlowHMR → Fast SAM** | Speed up body/hand image processing with the same model files. Small numerical differences can affect motion and automatic contacts. |
 | **FlowHMR → Fast SAM Acceleration** | Three default-on switches: **Adaptive Batching**, **GPU Hand Crops** and **4-Frame Hand Sampling**. Automatic selects 1, 2, 4, 8 or 16 spatial frames; Low Memory or disabling batching uses one. Four-frame hand sampling interpolates intermediate hand features: faster with less VRAM, but finger accuracy, body/wrist motion and contacts can change. Off uses every hand frame. Used only with Fast SAM, on Reconstruct 3D. Tooltips and the [FlowHMR guide](models/FLOWHMR.md#controls) explain measurements and differences. Query size, hand interval, batch selection and OOM retries appear in Console and CMD. |
 | **FlowHMR → HaMeR Finger Refinement** | Default off. Aims to improve finger tracking accuracy with every-frame HaMeR inference using ExMR crops and Gaussian rotation smoothing, preserving FlowHMR body/wrists/trajectory. Enables and locks Fast SAM and 4-Frame Hand Sampling while on. Slower and may still jitter; this is not ExMR learned HandMR inference. Prepare shared HaMeR/MANO files in Model Manager. Uses the existing ExMR runtime from install.cmd. Reconstruct 3D after changing it. |
@@ -1130,6 +1151,8 @@ default off. Projects retain their saved selections.
 | **Correction Mode → Multi Level** | Keep contacts at their inferred heights for stairs, slopes and changing levels. The single floor controls are inactive. Terrain geometry is not reconstructed. |
 | **Foot / Hand** | Correct only checked contact types. Disabling one retains its saved timing edits. Hand correction adjusts the arm for support contacts while retaining hand orientation. |
 | **Body** | Enable [Body Contact](#body-contact) for kneeling, sitting, crawling and rolling on a flat floor. Use **Apply Correction** to update the result. |
+| **Hand Floor Guard / Knee Pin (Experimental)** | Optional [Body Contact settings](#body-contact-options), off by default and available while **Body** is on. Hand Floor Guard keeps free hands above the floor; Knee Pin holds resting knees in place. |
+| **Stay in Place (Experimental)** | With **Foot** enabled, move the whole body horizontally to counter sliding during foot contacts. Off by default. Use **Apply Correction** after changing the option or contact timing. |
 | **Lock Preset** | Weak allows more original movement; Normal balances holding and smooth transitions; Strong holds more uncertain contacts and may resist intentional sliding. |
 | **Auto Floor Height** | Estimate the contact floor from the animated foot soles. Turn off to enter a manual height. |
 | **Floor Height (World Y)** | Floor height in metres along the vertical axis. Higher values raise the correction floor; the gray reference grid stays at zero. |
@@ -1145,11 +1168,21 @@ summary stay visible. Use Ctrl+wheel over the detail tracks to zoom in time.
 
 In an enabled track, drag empty space to add an interval, drag the interval to
 move it, or drag its edges to resize it. Delete removes the selected interval.
-Ctrl+Z and Ctrl+Y undo and redo. Right-click a row and choose **Reset This Track
-to Automatic** to restore that region's detected timing. **Reset Locks** restores
+Right-click a track name and choose **Apply Contact to Entire Track** to add one
+manual interval across the take, or **Clear Entire Track** to remove all contacts
+in that track, including detected ones. From the **Body** summary name you can
+choose the region directly. Ctrl+Z and Ctrl+Y undo and redo. **Reset This Track
+to Automatic** restores detected timing for that region. **Reset Locks** restores
 all regions for the selected take. Click **Apply Correction** to update the
 motion and 3D markers. You can use this on an existing reconstruction to
 generate the new head and shoulder contacts.
+
+Use **Stay in Place (Experimental)** for standing motion when an inferred foot
+slides. The option uses the left and right foot contact tracks, including manual
+timing edits. It offsets horizontal movement shared by the grounded feet before
+the regular contact solve. Between contacts it preserves relative travel.
+Review the result on steps, turns, and weight shifts, where this can also remove
+intended movement.
 
 Apply pending changes before export; stale corrected export is blocked. Automatic
 hand detection is intended for stable support such as a floor, or raised supports
@@ -1185,6 +1218,29 @@ when a pose is already far below the floor or a lock limits the available
 lift. Manual head and shoulder intervals set when each region can request
 lift. The lift eases in and out around those frames.
 Inspect the roll from the side with **Lock** on.
+
+#### Body Contact options
+
+Two optional settings below **Body** are off by default. They apply only while
+**Body** is on and **Flat Ground** is selected. Click **Apply Correction** after
+changing them. With both off, the result is the same as Body Contact alone.
+
+- **Hand Floor Guard** keeps the palm and fingers of a free hand from sinking
+  below the correction floor, for example while crawling or sitting with
+  the arms down. It bends the elbow with the same fixed-length arm solve as
+  Hand Lock. Only the arm changes, and the lift eases in and out. The elbow
+  correction is limited to 30 degrees, and the guard reduces lift when needed
+  to avoid sudden elbow movement. Some penetration can remain. Hand Lock
+  contacts keep priority.
+- **Knee Pin (Experimental)** holds each resting knee or shin on one floor point
+  for the length of its contact, to reduce knee sliding in kneeling and
+  crawling. Only the hip and knee rotate. The foot keeps its orientation, and
+  the root and torso are unchanged. Foot Lock takes priority on planted frames.
+  Short gaps in automatic contacts can be bridged if the knee stays in place.
+  Gaps in edited knee/shin timings keep the existing pose. Frames where the
+  ankle would turn too far or the knee/shin would sink farther into the floor
+  also keep the existing pose. The knee can look stiff when the performer
+  really slides it. Compare it with Knee Pin off before you export.
 
 ## People, preview and navigation
 

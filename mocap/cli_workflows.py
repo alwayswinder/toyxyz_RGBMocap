@@ -143,9 +143,9 @@ def chosen_settings(args, state=None, base_correction=None):
     for key, choices in [('preset', PRESETS), ('mode', MODES)]:
         if fallback.get(key) in choices:
             correction[key] = fallback[key]
-    correction.update({key: fallback[key] for key in ('foot_lock', 'hand_lock', 'body_contact') if type(fallback.get(key)) is bool})
+    correction.update({key: fallback[key] for key in ('foot_lock', 'hand_lock', 'body_contact', 'hand_floor_guard', 'knee_pin', 'stay_in_place') if type(fallback.get(key)) is bool})
     correction.update(state.get('correction', {}) if base_correction is None else base_correction)
-    for key in ('preset', 'mode', 'foot_lock', 'hand_lock', 'body_contact', 'pelvis_offset'):
+    for key in ('preset', 'mode', 'foot_lock', 'hand_lock', 'body_contact', 'hand_floor_guard', 'knee_pin', 'stay_in_place', 'pelvis_offset'):
         if getattr(args, key, None) is not None:
             correction[key] = getattr(args, key)
     if args.floor is not None:
@@ -180,6 +180,8 @@ def stage_settings(args, state, corrected):
         raise ValueError('HTD, FootMR and HandFlow apply to GVHMR.')
     if model != 'exmr' and args.smoothing is not None:
         raise ValueError('--smoothing applies to ExMR.')
+    if getattr(args, 'gemx_smoothing', None) is not None:
+        raise ValueError('--gemx-smoothing applies to GEM-X.')
     if model == 'gvhmr':
         if args.camera == 'moving':
             raise ValueError('The GVHMR workflow uses a fixed camera. Use --camera static.')

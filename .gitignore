@@ -39,7 +39,9 @@ __pycache__/
 /artifacts/
 /exports/
 /experiments/
-/tests/
+/tests/*
+!/tests/test_object_tracks.py
+!/tests/test_stay_in_place.py
 /config/local.json
 *.pt
 *.pth

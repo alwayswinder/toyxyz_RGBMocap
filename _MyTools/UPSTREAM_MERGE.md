@@ -1,10 +1,30 @@
 # RGB MoCap 上游合并说明
 
-本地扩展基于 `7ddc407`（2026-12-03，Clarify preview-only video privacy controls）。之前的基线依次是 `1842809`（2026-11-29）和 `174fe46`。`export/` 保存 Biped 手腕和手指校准、BVH 转 Max 的 Python 实现及 MAXScript。`correction/` 保存 AutoGenerate 使用的根位移平滑。`tests/` 保存导出回归测试。
+本地扩展基于 `90f5a4f`（2026-12-05，Keep PMX foot IK active and select compatible Center motion）。之前的基线依次是 `7ddc407`（2026-12-03）、`1842809`（2026-11-29）和 `174fe46`。`export/` 保存 Biped 手腕和手指校准、BVH 转 Max 的 Python 实现及 MAXScript。`correction/` 保存 AutoGenerate 使用的根位移平滑。`tests/` 保存导出回归测试。
 
 上游在 `174fe46` 把 PEAR 实时跟踪整体迁到 [RGB MoCap Live](https://github.com/toyxyz/rgbmocap_live)。本地跟随该决定：`mocap/pear/`、PEAR 模型行、`pear_ui`/`pear_runtime` 与 `tools/setup_pear.py` 不再存在，遗留安装由 `mocap/legacy_pear_removal.py` 清理；相机对齐 overlay 现在只供 MAMMA gravity 使用。
 
-## 本轮合并（`1842809`..`7ddc407`）
+## 本轮合并（`7ddc407`..`90f5a4f`）
+
+上游为 Body Contact 增加可选的 Hand Floor Guard 与 Knee Pin（保持接触优先级），
+为 GEM-X 增加可选的躯干时间平滑（GUI、默认值、CLI 与文档，并在重新修正时保留
+平滑选择与 root travel），为时间轴增加 **Apply Contact to Entire Track** /
+**Clear Entire Track** 动作和实验性 Stay in Place，并为 VMD 导出增加实验性 PMX
+足 IK（`mocap/retarget/vmd_foot_ik.py`，保持足 IK 活动并为 Center/Center2 选择
+兼容动作）。合并时的处理：
+
+| 位置 | 合并方式 |
+| --- | --- |
+| `mocap/correction.py` | 采用上游的 `automatic_plan`、`frozen` 分段、`stay_plan`/`automatic_ranges`、`BodyContacts` 的 `options_config` 与 `finish` 的 `hand_points`。本地 `smooth_root_xz` 保留为仅关键字参数，在 `body.ground` 之后平滑水平偏移。 |
+| `mocap/correction_settings.py` | 保留上游 `hand_floor_guard`、`knee_pin`、`stay_in_place` 字段；`smooth_root_xz` 仍只在显式 `True` 时写入。 |
+| `mocap/worker.py` | ExMR 的 `prepare` 在修正选项里同时写入上游新字段与 `RGB_MOCAP_SMOOTH_ROOT_XZ` 触发的 `smooth_root_xz`。 |
+| `docs/USER_GUIDE.md` | 三处冲突采用上游措辞（Body Contact options、时间轴右键动作、Stay in Place）；本地 `.max`、Biped 与 `_MyTools` 导出说明全部保留。 |
+| 其余新增文件 | `mocap/gemx_options.py`、`mocap/gemx_smoothing.py`、`mocap/stay_in_place.py`、`mocap/retarget/vmd_foot_ik.py` 及其测试直接采用上游。 |
+| `SOURCE_MANIFEST.json` | 合并提交后按 `git ls-tree` 重新生成，`tools/check_source.py` 通过。 |
+
+遇到冲突时，先采用上游的任务调度、相机选项和导出发布逻辑，再接回表中选项和调用。检查桌面菜单、worker 路由、安装包文件和自动化兼容入口。
+
+## 上一次合并（`1842809`..`7ddc407`）
 
 上游新增实验性物体跟踪（SAM 3.1 人物锚定的物体轨迹、可选 `Setup_MoSE3.cmd` 源码、
 `object_worker_boot.py`、物体 FBX 导出），只作用于预览端的视频隐私控制（像素化
@@ -21,7 +41,7 @@
 
 遇到冲突时，先采用上游的任务调度、相机选项和导出发布逻辑，再接回表中选项和调用。检查桌面菜单、worker 路由、安装包文件和自动化兼容入口。
 
-## 上一轮合并（`174fe46`..`1842809`）
+## 更早的合并（`174fe46`..`1842809`）
 
 上游新增 Body Contact、手动相机调整、ViDiHand2 第一人称、PromptHMR FastCam/GeoCalib、Unreal 烘焙等，并重写了 BVH 导出的参考几何与自动地面逻辑。合并时的处理：
 
@@ -62,7 +82,7 @@
 .\runtime\python.exe -X utf8 -B -m unittest discover -s _MyTools/tests
 .\runtime\python.exe -X utf8 -B -c "from pathlib import Path; from mocap.runtime_registry import activate; activate(Path.cwd(), 'gui'); import unittest; unittest.main(module=None, argv=['unittest', 'discover', '-s', 'tests'])"
 .\runtime\python.exe -X utf8 -B tools\check_source.py
-.\runtime\python.exe -X utf8 -B tools\refresh_source_manifest.py 2026-12-03
+.\runtime\python.exe -X utf8 -B tools\refresh_source_manifest.py 2026-12-08
 ```
 
 `tools/refresh_source_manifest.py` 按 `git ls-tree` 的跟踪文件重算大小与 SHA-256（自身除外），合并后先提交代码再重新生成清单，避免把未提交的改动写入清单。

@@ -23,7 +23,7 @@ and [model guides](models/README.md) for setup and required files.
 | `exmr` | Static or moving camera, smoothing and motion correction. |
 | `flowhmr` | Static or moving camera, automatic or explicit camera sampling, Fast SAM and HaMeR finger refinement. |
 | `gvhmr` | Fixed camera, with optional HTD, FootMR and HandFlow. |
-| `gemx` | Native SOMA reconstruction and motion correction in the dedicated runtime. |
+| `gemx` | Native SOMA reconstruction and motion correction in the dedicated runtime. `--gemx-smoothing off`, `weak`, `normal` or `strong` sets optional body motion smoothing; off by default. |
 | `prompthmr` | People count, interaction, camera mode and `--gravity spec` or `--gravity geocalib`. Moving camera requires the optional camera runtime. |
 | `mamma` | Synchronized camera views with repeated `--camera-video`. Supply saved camera calibration with `--calibration`, or use automatic alignment. |
 
@@ -137,6 +137,10 @@ Camera centers, body motion, and the source camera files stay unchanged.
   original placement. Use `--vmd-root-bone center` to put root translation and
   rotation on センター and leave the master root free for placement in MMD.
   This requires a compatible PMX hierarchy. The default is `root`.
+  `--vmd-foot-ik` adds experimental foot IK position and rotation keys to the
+  VMD. Foot IK stays enabled for the whole take on compatible PMX legs.
+  Incompatible legs use baked FK throughout. Review any pose warnings from
+  the export before editing in MMD.
   See the [VMD import notes](USER_GUIDE.md#character-retargeting) when verifying
   the master root in Blender.
   `reference-fbx` exports the body streaming reference rig.
@@ -152,6 +156,13 @@ Camera centers, body motion, and the source camera files stay unchanged.
   roll. Head and shoulder clearance preserves already locked hand and foot
   poses. To inspect the red contact markers, open the corrected project in
   the desktop and turn on **Lock**. [Body Contact guide](USER_GUIDE.md#body-contact)
+- `--hand-floor-guard` and `--knee-pin` (and their `--no-` forms) set the
+  optional [Body Contact settings](USER_GUIDE.md#body-contact-options). Both
+  default off and only take effect with `--body-contact` in `--mode flat`.
+  Knee Pin is experimental.
+- `--stay-in-place` and `--no-stay-in-place` set the experimental horizontal
+  root correction on `reconstruct` or `correct`. It defaults off, requires
+  `--foot-lock`, and uses automatic foot intervals and saved timing edits.
 - Use `prepare-preview` to rebuild an older FBX/source reference from existing motion.
 - Use `stream --target blender` with the Blender receiver. `--port` overrides
   the Blender port. The receiver can request a bake of the saved take. Use

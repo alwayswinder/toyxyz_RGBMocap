@@ -1,10 +1,34 @@
 # RGB MoCap 上游合并说明
 
-本地扩展基于 `90f5a4f`（2026-12-05，Keep PMX foot IK active and select compatible Center motion）。之前的基线依次是 `7ddc407`（2026-12-03）、`1842809`（2026-11-29）和 `174fe46`。`export/` 保存 Biped 手腕和手指校准、BVH 转 Max 的 Python 实现及 MAXScript。`correction/` 保存 AutoGenerate 使用的根位移平滑。`tests/` 保存导出回归测试。
+本地扩展基于 `5580ab3`（2026-12-10，Keep ranged motion corrections local to their contact boundaries）。之前的基线依次是 `90f5a4f`（2026-12-05）、`7ddc407`（2026-12-03）、`1842809`（2026-11-29）和 `174fe46`。`export/` 保存 Biped 手腕和手指校准、BVH 转 Max 的 Python 实现及 MAXScript。`correction/` 保存 AutoGenerate 使用的根位移平滑。`tests/` 保存导出回归测试。
 
 上游在 `174fe46` 把 PEAR 实时跟踪整体迁到 [RGB MoCap Live](https://github.com/toyxyz/rgbmocap_live)。本地跟随该决定：`mocap/pear/`、PEAR 模型行、`pear_ui`/`pear_runtime` 与 `tools/setup_pear.py` 不再存在，遗留安装由 `mocap/legacy_pear_removal.py` 清理；相机对齐 overlay 现在只供 MAMMA gravity 使用。
 
-## 本轮合并（`7ddc407`..`90f5a4f`）
+## 本轮合并（`90f5a4f`..`5580ab3`）
+
+上游为 Stay in Place 与 Hand Floor Guard 增加帧范围：两条选项轨迹 `stay_in_place`、
+`hand_floor_guard` 保存在接触修订的 `options` 下，`mocap/option_tracks.py` 是唯一列表
+（轨迹键、`--track` 名、行标签、启用条件与提示），时间轴在 Body 之上新增 **Options**
+组，**Reset Locks** 与不带 `--track` 的 `contacts reset` 只重置接触时长，CLI 增加
+`contacts set PROJECT RANGES.json --track stay-in-place|hand-floor-guard`。帧范围外的
+修正保持局部（切边、0.2 s 边缘缓动、Stay in Place 只统计区间内的漂移边）。另在 Windows
+Git 发行版加入无控制台的 `RGBMoCap.exe`（`installer/Launcher.cs`、`tools/build_launcher.py`、
+`assets/rgbmocap.ico`，安装时由 `tools/git_managed_install.py` 构建，失败只提示并回退
+`RGBMoCap.cmd`），并在 Blender 下载返回 403 时由 `tools/support_components.py` 给出手动
+放包的恢复指引；`docs/VALIDATION.md` 记录了两条帧范围的测量结果。合并时的处理：
+
+| 位置 | 合并方式 |
+| --- | --- |
+| `mocap/correction.py` | 唯一代码冲突：采用上游 `options_config(options,body_ranges)`。本地 `smooth_root_xz` 仍只作关键字参数，`_MyTools.correction.root_smoothing` 的调用与 `body.ground` 之后的水平平滑不变。 |
+| `docs/USER_GUIDE.md` | Body Contact options 冲突采用上游措辞（Hand Floor Guard 的 Options 行、切边建议与 0.2 s 边缘缓动）；本地 `.max`、Biped 与 `_MyTools` 导出说明全部保留。 |
+| `mocap/footlock_editor.py`、`timeline_editor.py`、`foot_contacts.py`、`stay_in_place.py`、`body_contacts.py`、`flow_correction.py`、`gui.py`、`cli_arguments.py`、`cli_tools.py`、`workspace_ui.py`、`worker.py` | 上游本轮未与本地改动重叠，自动合并；`option_tracks.py` 进入修正代码标识。本地的 `save_max`/`object_fbx` 阶段、Biped 导出与 `.max` 发布校验保持不变。 |
+| `.gitignore` | 采用上游新增的 `!/tests/test_launcher_build.py`，本地导出忽略规则不变。 |
+| 发布路径 | 本地 `tools/build_release.py` 的 PyInstaller 发行扫描 `mocap`、`_MyTools`、`assets` 等目录，不包含 `installer/`；`Launcher.cs` 只服务 Git 发行版的 `install.cmd`。 |
+| `SOURCE_MANIFEST.json` | 合并提交后按 `git ls-tree` 重新生成，补上 `assets/rgbmocap.ico`、`installer/Launcher.cs`、`tools/build_launcher.py`、`tests/test_launcher_build.py` 与 `mocap/option_tracks.py`。 |
+
+遇到冲突时，先采用上游的任务调度、相机选项和导出发布逻辑，再接回表中选项和调用。检查桌面菜单、worker 路由、安装包文件和自动化兼容入口。
+
+## 上一次合并（`7ddc407`..`90f5a4f`）
 
 上游为 Body Contact 增加可选的 Hand Floor Guard 与 Knee Pin（保持接触优先级），
 为 GEM-X 增加可选的躯干时间平滑（GUI、默认值、CLI 与文档，并在重新修正时保留
@@ -24,7 +48,7 @@
 
 遇到冲突时，先采用上游的任务调度、相机选项和导出发布逻辑，再接回表中选项和调用。检查桌面菜单、worker 路由、安装包文件和自动化兼容入口。
 
-## 上一次合并（`1842809`..`7ddc407`）
+## 再上一次合并（`1842809`..`7ddc407`）
 
 上游新增实验性物体跟踪（SAM 3.1 人物锚定的物体轨迹、可选 `Setup_MoSE3.cmd` 源码、
 `object_worker_boot.py`、物体 FBX 导出），只作用于预览端的视频隐私控制（像素化
@@ -82,7 +106,7 @@
 .\runtime\python.exe -X utf8 -B -m unittest discover -s _MyTools/tests
 .\runtime\python.exe -X utf8 -B -c "from pathlib import Path; from mocap.runtime_registry import activate; activate(Path.cwd(), 'gui'); import unittest; unittest.main(module=None, argv=['unittest', 'discover', '-s', 'tests'])"
 .\runtime\python.exe -X utf8 -B tools\check_source.py
-.\runtime\python.exe -X utf8 -B tools\refresh_source_manifest.py 2026-12-08
+.\runtime\python.exe -X utf8 -B tools\refresh_source_manifest.py 2026-12-10
 ```
 
 `tools/refresh_source_manifest.py` 按 `git ls-tree` 的跟踪文件重算大小与 SHA-256（自身除外），合并后先提交代码再重新生成清单，避免把未提交的改动写入清单。
